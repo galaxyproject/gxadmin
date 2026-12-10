@@ -584,6 +584,45 @@ galaxy_job-observation-capabilities() { ## : Display supported observation field
 		$ gxadmin galaxy job-observation-capabilities
 		{
 			"components": {
+				"dataset_features": {
+					"columns": [
+						"dataset_instance_type",
+						"dataset_instance_id",
+						"dataset_id",
+						"requested_version",
+						"observed_version",
+						"version_status",
+						"extension",
+						"dbkey_values_json",
+						"dbkey_status",
+						"file_size",
+						"total_size",
+						"dataset_state",
+						"dataset_deleted",
+						"dataset_purged",
+						"metadata_encoding",
+						"metadata_status",
+						"source_update_time",
+						"job_time_correspondence"
+					],
+					"schemaVersion": 1,
+					"status": "supported"
+				},
+				"dataset_numeric_features": {
+					"columns": [
+						"dataset_instance_type",
+						"dataset_instance_id",
+						"requested_version",
+						"observed_version",
+						"version_status",
+						"feature_name",
+						"value_raw",
+						"unit",
+						"value_status"
+					],
+					"schemaVersion": 1,
+					"status": "supported"
+				},
 				"failure_evidence": {
 					"columns": [
 						"job_id",
@@ -596,6 +635,22 @@ galaxy_job-observation-capabilities() { ## : Display supported observation field
 						"limit_unit_raw",
 						"enforcement_status",
 						"evidence_status"
+					],
+					"schemaVersion": 1,
+					"status": "supported"
+				},
+				"job_datasets": {
+					"columns": [
+						"association_type",
+						"association_id",
+						"job_id",
+						"direction",
+						"role_raw",
+						"dataset_instance_type",
+						"dataset_instance_id",
+						"dataset_id",
+						"dataset_version",
+						"resolution_status"
 					],
 					"schemaVersion": 1,
 					"status": "supported"
@@ -672,13 +727,16 @@ galaxy_job-observation-capabilities() { ## : Display supported observation field
 					"jobs",
 					"numeric_metrics",
 					"job_states",
-					"failure_evidence"
+					"failure_evidence",
+					"job_datasets",
+					"dataset_features",
+					"dataset_numeric_features"
 				],
 				"users": [
 					"users"
 				]
 			},
-			"exporterBuild": "a361d604fd8fc236b61ac14ebfbe2fc9025322b81659a9635acc199ec8545402",
+			"exporterBuild": "d4dedba34a2e86df8dd5d59e2fc441c9778857b992494015d4ece8673e3c739d",
 			"failureMessages": {
 				"fields": [
 					"type",
@@ -858,6 +916,45 @@ galaxy_export-job-observations() { ##? <low-job-ID|request-json> <high-job-ID|ou
 		12,2026-11-08T09:00:00.000000Z,2026-11-08T09:01:00.000000Z,skipped,upload1,1.1.7,26.2,local,job_handler_0,local,1,0,,f
 
 
+		$ cat request.json
+		{"selection":{"entity":"jobs","mode":"id_range","lowExclusive":"20","highInclusive":"21"},"components":["jobs","numeric_metrics","job_datasets","dataset_features","dataset_numeric_features"]}
+
+		$ gxadmin galaxy export-job-observations request.json /tmp/datasets-out
+
+		$ ls -l /tmp/datasets-out/
+		total 24
+		-rw-r--r-- 1 galaxy galaxy  854 Dec 10 23:07 dataset_features.csv
+		-rw-r--r-- 1 galaxy galaxy  454 Dec 10 23:07 dataset_numeric_features.csv
+		-rw-r--r-- 1 galaxy galaxy  622 Dec 10 23:07 job_datasets.csv
+		-rw-r--r-- 1 galaxy galaxy  344 Dec 10 23:07 jobs.csv
+		-rw-r--r-- 1 galaxy galaxy 3786 Dec 10 23:07 metadata.json
+		-rw-r--r-- 1 galaxy galaxy  527 Dec 10 23:07 numeric_metrics.csv
+
+		$ cat /tmp/datasets-out/job_datasets.csv
+		association_type,association_id,job_id,direction,role_raw,dataset_instance_type,dataset_instance_id,dataset_id,dataset_version,resolution_status
+		job_to_input_dataset,3,21,input,inputs,hda,11,9,3,resolved
+		job_to_input_dataset,4,21,input,inputs1,hda,11,9,3,resolved
+		job_to_input_dataset,5,21,input,inputs2,hda,12,10,3,resolved
+		job_to_input_dataset,8,21,input,inputs|__adapter_part__,hda,12,10,3,resolved
+		job_to_input_library_dataset,1,21,input,reference,ldda,2,9,,resolved
+		job_to_output_dataset,13,21,output,out_file1,hda,15,13,,resolved
+		job_to_output_dataset,14,21,output,__new_primary_file_out_file1__,hda,15,13,,resolved
+
+		$ cat /tmp/datasets-out/dataset_features.csv
+		dataset_instance_type,dataset_instance_id,dataset_id,requested_version,observed_version,version_status,extension,dbkey_values_json,dbkey_status,file_size,total_size,dataset_state,dataset_deleted,dataset_purged,metadata_encoding,metadata_status,source_update_time,job_time_correspondence
+		hda,11,9,3,3,matched_current,txt,"[""hg38""]",available,6,6,ok,f,f,json_utf8,available,2026-12-10T22:09:49.255673Z,matched_recorded_version
+		hda,12,10,3,3,matched_history,txt,"[""hg38""]",available,5,5,ok,f,f,json_utf8,available,2026-12-10T22:09:49.296926Z,matched_recorded_version
+		hda,15,13,,3,not_recorded,txt,"[""hg19"", ""hg38""]",available,11,11,ok,f,f,json_utf8,available,2026-12-10T22:10:37.650248Z,current_observation_only
+		ldda,2,9,,,not_recorded,fasta,"[""mm10""]",available,6,6,ok,f,f,json_utf8,available,2026-12-10T22:11:58.156542Z,current_observation_only
+
+		$ cat /tmp/datasets-out/dataset_numeric_features.csv
+		dataset_instance_type,dataset_instance_id,requested_version,observed_version,version_status,feature_name,value_raw,unit,value_status
+		hda,11,3,3,matched_current,data_lines,1,count,available
+		hda,12,3,3,matched_history,data_lines,1,count,available
+		hda,15,,3,not_recorded,data_lines,5,count,available
+		hda,15,,3,not_recorded,reads,,count,invalid_value
+		hda,15,,3,not_recorded,sequences,-1,count,invalid_value
+		ldda,2,,,not_recorded,sequences,42,count,available
 	EOF
 	GXADMIN_EXPORT_VERSION=$(version) GXADMIN_OBSERVATION_PROGRAM="$job_observation_program" "$GXADMIN_PYTHON" -c "$job_observation_program" export "$@" || exit $?
 }
