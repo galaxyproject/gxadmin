@@ -584,142 +584,221 @@ galaxy_job-observation-capabilities() { ## : Display supported observation field
 		$ gxadmin galaxy job-observation-capabilities
 		{
 			"components": {
+				"failure_evidence": {
+					"columns": [
+						"job_id",
+						"evidence_source",
+						"evidence_index",
+						"code_raw",
+						"exit_code",
+						"severity_raw",
+						"limit_value_raw",
+						"limit_unit_raw",
+						"enforcement_status",
+						"evidence_status"
+					],
+					"schemaVersion": 1,
+					"status": "supported"
+				},
+				"job_states": {
+					"columns": [
+						"state_history_id",
+						"job_id",
+						"create_time",
+						"state_raw"
+					],
+					"schemaVersion": 1,
+					"status": "supported"
+				},
 				"jobs": {
-				"columns": [
-					"job_id",
-					"create_time",
-					"update_time",
-					"state_raw",
-					"tool_id_raw",
-					"tool_version",
-					"galaxy_version",
-					"destination_id",
-					"handler",
-					"runner_name",
-					"user_id",
-					"exit_code",
-					"copied_from_job_id",
-					"imported"
-				],
-				"schemaVersion": 1,
-				"status": "supported"
+					"columns": [
+						"job_id",
+						"create_time",
+						"update_time",
+						"state_raw",
+						"tool_id_raw",
+						"tool_version",
+						"galaxy_version",
+						"destination_id",
+						"handler",
+						"runner_name",
+						"user_id",
+						"exit_code",
+						"copied_from_job_id",
+						"imported"
+					],
+					"schemaVersion": 1,
+					"status": "supported"
 				},
 				"numeric_metrics": {
-				"columns": [
-					"metric_id",
-					"job_id",
-					"plugin",
-					"metric_name",
-					"metric_value_raw"
-				],
-				"schemaVersion": 1,
-				"status": "supported"
+					"columns": [
+						"metric_id",
+						"job_id",
+						"plugin",
+						"metric_name",
+						"metric_value_raw"
+					],
+					"schemaVersion": 1,
+					"status": "supported"
+				},
+				"user_activity": {
+					"columns": [
+						"user_id",
+						"activity_date",
+						"imported",
+						"job_count"
+					],
+					"schemaVersion": 1,
+					"status": "supported"
+				},
+				"users": {
+					"columns": [
+						"user_id",
+						"create_time",
+						"update_time",
+						"deleted",
+						"purged",
+						"active"
+					],
+					"schemaVersion": 1,
+					"status": "supported"
 				}
 			},
-			"exporterBuild": "e6c2ca3384ac6b454dffe960f37e0d5e2bcc3a510c0b895ef3b0318b4561ec22",
+			"entities": {
+				"job_activity": [
+					"user_activity"
+				],
+				"jobs": [
+					"jobs",
+					"numeric_metrics",
+					"job_states",
+					"failure_evidence"
+				],
+				"users": [
+					"users"
+				]
+			},
+			"exporterBuild": "a361d604fd8fc236b61ac14ebfbe2fc9025322b81659a9635acc199ec8545402",
+			"failureMessages": {
+				"fields": [
+					"type",
+					"error_level",
+					"exit_code"
+				],
+				"types": [
+					"regex",
+					"exit_code",
+					"max_discovered_files",
+					"output_collection_security",
+					"output_discovery",
+					"stdio_read_error",
+					"unknown_datatype",
+					"runtime_environment_warning"
+				]
+			},
 			"formatVersion": 1,
 			"galaxyRelease": "26.2",
 			"gxadminVersion": "24",
 			"numericMetricAllowList": [
 				[
-				"core",
-				"runtime_seconds"
+					"core",
+					"runtime_seconds"
 				],
 				[
-				"core",
-				"galaxy_slots"
+					"core",
+					"galaxy_slots"
 				],
 				[
-				"core",
-				"galaxy_memory_mb"
+					"core",
+					"galaxy_memory_mb"
 				],
 				[
-				"core",
-				"start_epoch"
+					"core",
+					"start_epoch"
 				],
 				[
-				"core",
-				"end_epoch"
+					"core",
+					"end_epoch"
 				],
 				[
-				"core",
-				"resubmission_count"
+					"core",
+					"resubmission_count"
 				],
 				[
-				"cgroup",
-				"cpuacct.usage"
+					"cgroup",
+					"cpuacct.usage"
 				],
 				[
-				"cgroup",
-				"cpu.stat.usage_usec"
+					"cgroup",
+					"cpu.stat.usage_usec"
 				],
 				[
-				"cgroup",
-				"cpu.stat.user_usec"
+					"cgroup",
+					"cpu.stat.user_usec"
 				],
 				[
-				"cgroup",
-				"cpu.stat.system_usec"
+					"cgroup",
+					"cpu.stat.system_usec"
 				],
 				[
-				"cgroup",
-				"memory.max_usage_in_bytes"
+					"cgroup",
+					"memory.max_usage_in_bytes"
 				],
 				[
-				"cgroup",
-				"memory.peak"
+					"cgroup",
+					"memory.peak"
 				],
 				[
-				"cgroup",
-				"memory.memsw.max_usage_in_bytes"
+					"cgroup",
+					"memory.memsw.max_usage_in_bytes"
 				],
 				[
-				"cgroup",
-				"memory.limit_in_bytes"
+					"cgroup",
+					"memory.limit_in_bytes"
 				],
 				[
-				"cgroup",
-				"memory.memsw.limit_in_bytes"
+					"cgroup",
+					"memory.memsw.limit_in_bytes"
 				],
 				[
-				"cgroup",
-				"memory.max"
+					"cgroup",
+					"memory.max"
 				],
 				[
-				"cgroup",
-				"memory.failcnt"
+					"cgroup",
+					"memory.failcnt"
 				],
 				[
-				"cgroup",
-				"memory.events.oom"
+					"cgroup",
+					"memory.events.oom"
 				],
 				[
-				"cgroup",
-				"memory.events.oom_kill"
+					"cgroup",
+					"memory.events.oom_kill"
 				],
 				[
-				"cgroup",
-				"memory.oom_control.oom_kill"
+					"cgroup",
+					"memory.oom_control.oom_kill"
 				],
 				[
-				"cgroup",
-				"memory.oom_control.oom_kill_disable"
+					"cgroup",
+					"memory.oom_control.oom_kill_disable"
 				],
 				[
-				"cgroup",
-				"memory.oom_control.under_oom"
+					"cgroup",
+					"memory.oom_control.under_oom"
 				],
 				[
-				"cpuinfo",
-				"processor_count"
+					"cpuinfo",
+					"processor_count"
 				],
 				[
-				"meminfo",
-				"memtotal"
+					"meminfo",
+					"memtotal"
 				],
 				[
-				"meminfo",
-				"swaptotal"
+					"meminfo",
+					"swaptotal"
 				]
 			],
 			"postgresqlVersion": "17.2 (Debian 17.2-1.pgdg110+1)",
@@ -733,13 +812,17 @@ galaxy_job-observation-capabilities() { ## : Display supported observation field
 
 galaxy_job-observation-bounds() { ##? [created-before] [creation-floor]:  Get the highest job ID
 	handle_help "$@" <<-EOF
-		Get the highest job ID.
+		Get the highest job ID and highest user id. Highest user id is ignores optional args.
+
+		When providing created-before, the query will return the highest job ID at or before that cutoff.
+
+		When providing creation-floor, the query will return the first job ID at or after that value.
 
 		$ gxadmin galaxy job-observation-bounds
-		{"entity":"jobs","maxId":"209"}
+		{"entity":"jobs","maxId":"16","maxUserId":"5"}
 
 		$ gxadmin galaxy job-observation-bounds 2026-11-05T00:00:00Z  2026-01-01T00:00:00Z
-		{"createdBefore":"2026-11-05T00:00:00.000000Z","entity":"jobs","floor":"2026-01-01T00:00:00.000000Z","floorId":"1","maxId":"50219"}
+		{"createdBefore":"2026-11-05T00:00:00.000000Z","entity":"jobs","floor":"2026-01-01T00:00:00.000000Z","floorId":"1","maxId":"0","maxUserId":"5"}
 	EOF
 	GXADMIN_EXPORT_VERSION=$(version) GXADMIN_OBSERVATION_PROGRAM="$job_observation_program" "$GXADMIN_PYTHON" -c "$job_observation_program" bounds "$@" || exit $?
 }
@@ -748,32 +831,33 @@ galaxy_export-job-observations() { ##? <low-job-ID|request-json> <high-job-ID|ou
 	handle_help "$@" <<-EOF
 		Export job metrics in CSV files.
 
-		$ gxadmin galaxy export-job-observations 194 209 /tmp/my-job-export
+		$ cat request.json
+		{"selection":{"entity":"jobs","mode":"id_range","lowExclusive":"8","highInclusive":"12"},"components":["jobs","numeric_metrics","job_states","failure_evidence"]}
 
-		$ ls -l /tmp/my-job-export/
-		total 12
-		-rw-r--r-- 1 galaxy galaxy 2206 Nov  6 18:50 jobs.csv
-		-rw-r--r-- 1 galaxy galaxy 1747 Nov  6 18:50 metadata.json
-		-rw-r--r-- 1 galaxy galaxy 1456 Nov  6 18:50 numeric_metrics.csv
+		$ gxadmin galaxy export-job-observations request.json /tmp/jobs-out
 
-		$ $ cat /tmp/my-job-export/jobs.csv
+		$ ls -l /tmp/jobs-out/
+		total 20
+		-rw-r--r-- 1 galaxy galaxy  281 Dec 10 21:44 failure_evidence.csv
+		-rw-r--r-- 1 galaxy galaxy  626 Dec 10 21:44 jobs.csv
+		-rw-r--r-- 1 galaxy galaxy   46 Dec 10 21:44 job_states.csv
+		-rw-r--r-- 1 galaxy galaxy 2804 Dec 10 21:44 metadata.json
+		-rw-r--r-- 1 galaxy galaxy  199 Dec 10 21:44 numeric_metrics.csv
+
+		$ cat /tmp/jobs-out/failure_evidence.csv
+		job_id,evidence_source,evidence_index,code_raw,exit_code,severity_raw,limit_value_raw,limit_unit_raw,enforcement_status,evidence_status
+		10,job_messages,0,exit_code,1,3,,,unknown,observed
+		11,job_messages,0,regex,,1,,,unknown,observed
+		12,job_messages,0,,,,,,unknown,unsupported_type
+
+		$ cat /tmp/jobs-out/jobs.csv
 		job_id,create_time,update_time,state_raw,tool_id_raw,tool_version,galaxy_version,destination_id,handler,runner_name,user_id,exit_code,copied_from_job_id,imported
-		195,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,ok,step4_fixture/clean,"quote""comma,
-		Ω",26.2,test-destination,step4-fixture,,,,,f
-		196,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,ok,step4_fixture/equal_duplicates,"",26.2,test-destination,step4-fixture,,,,,f
-		197,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,ok,step4_fixture/conflict,,26.2,test-destination,step4-fixture,,,,,f
-		198,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,error,step4_fixture/missing_slots,\N,26.2,test-destination,step4-fixture,,,,,f
-		199,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,ok,step4_fixture/copied,1.0,26.2,test-destination,step4-fixture,,,,194,f
-		200,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,ok,step4_fixture/imported,1.0,26.2,test-destination,step4-fixture,,,,,t
-		201,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,ok,step4_fixture/unknown_import,1.0,26.2,test-destination,step4-fixture,,,,,
-		202,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,ok,step4_fixture/zero_runtime,1.0,26.2,test-destination,step4-fixture,,,,,f
-		203,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,running,step4_fixture/reopened,1.0,26.2,test-destination,step4-fixture,,,,,f
-		204,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,ok,step4_fixture/null_runtime,1.0,26.2,test-destination,step4-fixture,,,,,f
-		205,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,ok,step4_fixture/zero_slots,1.0,26.2,test-destination,step4-fixture,,,,,f
-		206,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,ok,step4_fixture/empty_metrics,1.0,26.2,test-destination,step4-fixture,,,,,f
-		207,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,ok,step4_fixture/negative_runtime,1.0,26.2,test-destination,step4-fixture,,,,,f
-		208,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,ok,step4_fixture/nan_runtime,1.0,26.2,test-destination,step4-fixture,,,,,f
-		209,2026-09-01T00:00:00.000000Z,2026-09-01T01:00:00.000000Z,ok,step4_fixture/mixed_cgroup,1.0,26.2,test-destination,step4-fixture,,,,,f
+		9,2026-11-06T09:00:00.000000Z,2026-11-06T10:00:00.000000Z,ok,upload1,1.1.7,26.2,local,job_handler_0,local,3,0,,f
+		10,2026-11-06T11:00:00.000000Z,2026-12-10T13:00:00.000000Z,ok,upload1,1.1.7,26.2,local,job_handler_0,local,3,0,,f
+		11,2026-11-07T09:00:00.000000Z,2026-11-07T09:05:00.000000Z,paused,upload1,1.1.7,26.2,local,job_handler_0,local,1,0,,f
+		12,2026-11-08T09:00:00.000000Z,2026-11-08T09:01:00.000000Z,skipped,upload1,1.1.7,26.2,local,job_handler_0,local,1,0,,f
+
+
 	EOF
 	GXADMIN_EXPORT_VERSION=$(version) GXADMIN_OBSERVATION_PROGRAM="$job_observation_program" "$GXADMIN_PYTHON" -c "$job_observation_program" export "$@" || exit $?
 }

@@ -1,6 +1,7 @@
 # Extract job and metric data from Galaxy's database.
 
 from datetime import datetime, timezone
+import csv
 import hashlib
 import json
 import os
@@ -15,7 +16,18 @@ FORMAT_VERSION = 1
 COLUMNS = {
 	'jobs': ['job_id', 'create_time', 'update_time', 'state_raw', 'tool_id_raw', 'tool_version', 'galaxy_version', 'destination_id', 'handler', 'runner_name', 'user_id', 'exit_code', 'copied_from_job_id', 'imported'],
 	'numeric_metrics': ['metric_id', 'job_id', 'plugin', 'metric_name', 'metric_value_raw'],
+	'job_states': ['state_history_id', 'job_id', 'create_time', 'state_raw'],
+	'failure_evidence': ['job_id', 'evidence_source', 'evidence_index', 'code_raw', 'exit_code', 'severity_raw', 'limit_value_raw', 'limit_unit_raw', 'enforcement_status', 'evidence_status'],
+	'users': ['user_id', 'create_time', 'update_time', 'deleted', 'purged', 'active'],
+	'user_activity': ['user_id', 'activity_date', 'imported', 'job_count'],
 }
+ENTITIES = {
+	'jobs': {'required': ['jobs'], 'optional': ['numeric_metrics', 'job_states', 'failure_evidence'], 'default': ['jobs', 'numeric_metrics'], 'table': 'job'},
+	'users': {'required': ['users'], 'optional': [], 'default': ['users'], 'table': 'galaxy_user'},
+	'job_activity': {'required': ['user_activity'], 'optional': [], 'default': ['user_activity'], 'table': 'job'},
+}
+MESSAGE_TYPES = ['regex', 'exit_code', 'max_discovered_files', 'output_collection_security', 'output_discovery', 'stdio_read_error', 'unknown_datatype', 'runtime_environment_warning']
+ACTIVITY_CHUNK = 50000
 ALLOWLIST = [
 	['core', 'runtime_seconds'],
 	['core', 'galaxy_slots'],
@@ -51,21 +63,71 @@ def encode(value):
 	return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
-def selection_sql(request):
+def selection_sql(request, alias="j"):
 	s = request["selection"]
-	if s["entity"] != "jobs":
+	if s["entity"] not in ENTITIES:
 		raise ValueError("unsupported_selection")
 	if s["mode"] == "id_range":
 		lo, hi = int(s["lowExclusive"]), int(s["highInclusive"])
 		if hi < lo or hi - lo > request["maxRangeWidth"]:
 			raise ValueError("unbounded_selection")
-		return f"j.id > {lo} AND j.id <= {hi}"
-	if s["mode"] == "id_list":
+		return f"{alias}.id > {lo} AND {alias}.id <= {hi}"
+	if s["mode"] == "id_list" and s["entity"] == "jobs":
 		ids = [int(x) for x in s["ids"]]
 		if not ids or len(ids) > request["maxRows"]:
 			raise ValueError("invalid_id_list")
-		return "j.id IN (" + ",".join(map(str, ids)) + ")"
+		return f"{alias}.id IN (" + ",".join(map(str, ids)) + ")"
 	raise ValueError("unsupported_selection")
+
+
+def requested_components(request):
+	entity = ENTITIES[request["selection"]["entity"]]
+	components = request.get("components") or entity["default"]
+	if not set(entity["required"]) <= set(components) or not set(components) <= set(entity["required"] + entity["optional"]):
+		raise ValueError("unsupported_components")
+	return [name for name in entity["required"] + entity["optional"] if name in components]
+
+
+def activity_chunks(request):
+	s = request["selection"]
+	lo, hi = int(s["lowExclusive"]), int(s["highInclusive"])
+	return [(start, min(start + ACTIVITY_CHUNK, hi)) for start in range(lo, hi, ACTIVITY_CHUNK)]
+
+
+def failure_evidence_sql(where):
+	types = ",".join(f"'{name}'" for name in MESSAGE_TYPES)
+	return ("WITH source AS (SELECT j.id AS job_id,convert_from(j.job_messages,'LATIN1') AS body FROM job j WHERE (" + where + ") AND j.job_messages IS NOT NULL),"
+		" parsed AS (SELECT job_id,CASE WHEN pg_input_is_valid(body,'jsonb') THEN body::jsonb END AS doc FROM source),"
+		" items AS (SELECT p.job_id,e.ordinality-1 AS evidence_index,e.value AS message,'observed' AS parse_status"
+		" FROM parsed p CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(p.doc)='array' THEN p.doc ELSE '[]'::jsonb END) WITH ORDINALITY e"
+		" UNION ALL SELECT job_id,0,NULL,CASE WHEN doc IS NULL THEN 'invalid_encoding' ELSE 'unsupported_encoding' END FROM parsed WHERE doc IS NULL OR jsonb_typeof(doc)<>'array'),"
+		" checked AS (SELECT *,coalesce(jsonb_typeof(message)='object' AND message->>'type' IN (" + types + "),false) AS allowed FROM items)"
+		" SELECT job_id,'job_messages' AS evidence_source,evidence_index,"
+		"CASE WHEN allowed THEN message->>'type' END AS code_raw,"
+		"CASE WHEN allowed AND jsonb_typeof(message->'exit_code')='number' AND message->>'exit_code' ~ '^-?[0-9]{1,18}$' THEN message->>'exit_code' END AS exit_code,"
+		"CASE WHEN allowed AND jsonb_typeof(message->'error_level')='number' THEN message->>'error_level' END AS severity_raw,"
+		"NULL AS limit_value_raw,NULL AS limit_unit_raw,'unknown' AS enforcement_status,"
+		"CASE WHEN parse_status<>'observed' THEN parse_status WHEN allowed THEN 'observed' ELSE 'unsupported_type' END AS evidence_status"
+		" FROM checked ORDER BY job_id,evidence_index")
+
+
+def merge_activity(work, chunks):
+	totals = {}
+	for index in range(len(chunks)):
+		path = work / f"user_activity-{index}.csv"
+		with path.open(newline="", encoding="utf-8") as source:
+			reader = csv.reader(source)
+			next(reader)
+			for user_id, day, imported, count in reader:
+				key = (int(user_id), day, imported)
+				totals[key] = totals.get(key, 0) + int(count)
+		path.unlink()
+	with (work / "user_activity.csv").open("w", newline="", encoding="utf-8") as target:
+		writer = csv.writer(target, lineterminator="\n")
+		writer.writerow(COLUMNS["user_activity"])
+		for (user_id, day, imported), count in sorted(totals.items()):
+			writer.writerow([user_id, day, imported, count])
+	return len(totals)
 
 
 def psql(sql, directory, runtime):
@@ -87,45 +149,75 @@ def preflight_sql():
 	"""
 
 
+def postgresql_major(source):
+	match = re.match(r"(\d+)", source.get("postgresqlVersion") or "")
+	return int(match.group(1)) if match else 0
+
+
 def capability(directory):
 	source = json.loads((directory / "source.json").read_text())
 	release = re.match(r"(\d+)\.(\d+)", source.get("galaxyRelease") or "")
 	if not release or tuple(map(int, release.group(1, 2))) < (26, 1):
 		raise ValueError("unsupported_galaxy_release")
 	return {"formatVersion": FORMAT_VERSION, "galaxyRelease": source["galaxyRelease"], "postgresqlVersion": source["postgresqlVersion"],
-		"timestampInterpretation": "UTC", "components": {n: {"schemaVersion": 1, "columns": cols, "status": "supported"} for n, cols in COLUMNS.items()},
+		"timestampInterpretation": "UTC", "components": {n: {"schemaVersion": 1, "columns": cols, "status": "unsupported" if n == "failure_evidence" and postgresql_major(source) < 16 else "supported"} for n, cols in COLUMNS.items()},
 		"numericMetricAllowList": ALLOWLIST, "textMetrics": [], "runnerSourceColumn": "job.job_runner_name",
+		"entities": {name: entity["required"] + entity["optional"] for name, entity in ENTITIES.items()},
+		"failureMessages": {"types": MESSAGE_TYPES, "fields": ["type", "error_level", "exit_code"]},
 		"exporterBuild": hashlib.sha256(SCRIPT_BYTES).hexdigest(), "gxadminVersion": os.environ.get("GXADMIN_EXPORT_VERSION", "unknown")}
+
+
+def component_selects(request, components):
+	entity = request["selection"]["entity"]
+	if entity == "users":
+		where = selection_sql(request, "u")
+		return {"users": f"SELECT u.id AS user_id,to_char(u.create_time,{TIMESTAMP}) AS create_time,to_char(u.update_time,{TIMESTAMP}) AS update_time,u.deleted,u.purged,u.active FROM galaxy_user u WHERE {where} ORDER BY u.id"}
+	if entity == "job_activity":
+		selection_sql(request)
+		return {f"user_activity-{index}": f"SELECT j.user_id,to_char(j.create_time,'YYYY-MM-DD') AS activity_date,j.imported,count(*) AS job_count FROM job j WHERE j.id > {lo} AND j.id <= {hi} AND j.user_id IS NOT NULL GROUP BY 1,2,3"
+			for index, (lo, hi) in enumerate(activity_chunks(request))}
+	where = selection_sql(request)
+	fields = ["j.id AS job_id", f"to_char(j.create_time,{TIMESTAMP}) AS create_time", f"to_char(j.update_time,{TIMESTAMP}) AS update_time", "j.state AS state_raw", "j.tool_id AS tool_id_raw", "j.tool_version", "j.galaxy_version", "j.destination_id", "j.handler", "j.job_runner_name AS runner_name", "j.user_id", "j.exit_code", "j.copied_from_job_id", "j.imported"]
+	pairs = ",".join(f"('{p}','{n}')" for p, n in ALLOWLIST)
+	selects = {"jobs": "SELECT " + ",".join(fields) + " FROM job j WHERE " + where + " ORDER BY j.id",
+		"numeric_metrics": "SELECT m.id AS metric_id,m.job_id,m.plugin,m.metric_name,m.metric_value::text AS metric_value_raw FROM job_metric_numeric m JOIN job j ON j.id=m.job_id WHERE (" + where + ") AND (m.plugin,m.metric_name) IN (" + pairs + ") ORDER BY m.id",
+		"job_states": f"SELECT h.id AS state_history_id,h.job_id,to_char(h.create_time,{TIMESTAMP}) AS create_time,h.state AS state_raw FROM job_state_history h JOIN job j ON j.id=h.job_id WHERE (" + where + ") ORDER BY h.id",
+		"failure_evidence": failure_evidence_sql(where)}
+	return {name: selects[name] for name in components}
 
 
 def export(request, output):
 	request = {**DEFAULTS, **request}
-	where = selection_sql(request)
+	components = requested_components(request)
+	selects = component_selects(request, components)
 	if output.exists():
 		raise ValueError("output_already_exists")
 	output.parent.mkdir(parents=True, exist_ok=True)
 	work = Path(tempfile.mkdtemp(prefix=".job-observations-", dir=output.parent))
 	try:
-		fields = ["j.id AS job_id", f"to_char(j.create_time,{TIMESTAMP}) AS create_time", f"to_char(j.update_time,{TIMESTAMP}) AS update_time", "j.state AS state_raw", "j.tool_id AS tool_id_raw", "j.tool_version", "j.galaxy_version", "j.destination_id", "j.handler", "j.job_runner_name AS runner_name", "j.user_id", "j.exit_code", "j.copied_from_job_id", "j.imported"]
-		pairs = ",".join(f"('{p}','{n}')" for p, n in ALLOWLIST)
-		selects = {"jobs": "SELECT " + ",".join(fields) + " FROM job j WHERE " + where + " ORDER BY j.id",
-			"numeric_metrics": "SELECT m.id AS metric_id,m.job_id,m.plugin,m.metric_name,m.metric_value::text AS metric_value_raw FROM job_metric_numeric m JOIN job j ON j.id=m.job_id WHERE (" + where + ") AND (m.plugin,m.metric_name) IN (" + pairs + ") ORDER BY m.id"}
-		sql = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL search_path=public,pg_catalog;\nSET LOCAL timezone='UTC';\n"
+		sql = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;\nSET LOCAL search_path=public,pg_catalog;\nSET LOCAL timezone='UTC';\nSET LOCAL bytea_output='hex';\n"
 		sql += f"SET LOCAL statement_timeout={int(request['statementTimeoutMs'])};\nSET LOCAL lock_timeout={int(request['lockTimeoutMs'])};\n"
 		sql += preflight_sql()
 		sql += f"SELECT json_build_object('observedAt',to_char(transaction_timestamp() AT TIME ZONE 'UTC',{TIMESTAMP}),'snapshotId',pg_current_snapshot()::text)\n\\g snapshot.json\n"
-		for name, select in selects.items():
-			sql += "COPY (" + select + ") TO STDOUT WITH (FORMAT csv,HEADER true,ENCODING 'UTF8')\n\\g " + name + ".csv\n\\set " + name + "_rows :ROW_COUNT\n"
-		sql += "SELECT json_build_object('jobs',:jobs_rows,'numeric_metrics',:numeric_metrics_rows)\n\\g counts.json\nCOMMIT;\n"
+		sql += "SELECT current_setting('server_version_num')::int >= 160000 AS json_validation\n\\gset\n"
+		for index, (name, select) in enumerate(selects.items()):
+			copy = "COPY (" + select + ") TO STDOUT WITH (FORMAT csv,HEADER true,ENCODING 'UTF8')\n\\g " + name + f".csv\n\\set rows_{index} :ROW_COUNT\n"
+			sql += f"\\if :json_validation\n{copy}\\else\n\\set rows_{index} -1\n\\endif\n" if name == "failure_evidence" else copy
+		sql += "SELECT json_build_object(" + ",".join(f"'{name}',:rows_{index}" for index, name in enumerate(selects)) + ")\n\\g counts.json\nCOMMIT;\n"
 		psql(sql, work, request["maxRuntimeSeconds"])
 		cap = capability(work)
 		snapshot = json.loads((work / "snapshot.json").read_text())
 		counts = json.loads((work / "counts.json").read_text())
-		if counts["jobs"] > request["maxRows"]:
+		if counts.get("failure_evidence") == -1:
+			raise ValueError("unsupported_postgresql_for_failure_evidence")
+		if "user_activity" in components:
+			counts = {"user_activity": merge_activity(work, activity_chunks(request))}
+		primary = ENTITIES[request["selection"]["entity"]]["required"][0]
+		if counts[primary] > request["maxRows"]:
 			raise ValueError("row_budget_exceeded")
 		for file in ["source.json", "snapshot.json", "counts.json"]:
 			(work / file).unlink()
-		metadata = {"formatVersion": FORMAT_VERSION, "selection": request["selection"],
+		metadata = {"formatVersion": FORMAT_VERSION, "selection": request["selection"], "components": components,
 			"observedAt": snapshot["observedAt"], "snapshotId": snapshot["snapshotId"], "capabilities": cap, "rows": counts}
 		(work / "metadata.json").write_bytes(encode(metadata))
 		if sum(f.stat().st_size for f in work.iterdir()) > request["maxOutputBytes"]:
@@ -166,7 +258,7 @@ def bounds_sql(created_before=None, creation_floor=None):
 		END $$;
 		"""
 		properties += f",'floor','{floor.strftime('%Y-%m-%dT%H:%M:%S.%fZ')}', 'floorId',NULLIF(current_setting('gxadmin.floor_id'),'')"
-	return sql + f"SELECT json_build_object('entity','jobs','maxId',COALESCE((SELECT id FROM public.job {where} ORDER BY id DESC LIMIT 1),0)::text{properties})\n\\g bounds.json\n"
+	return sql + f"SELECT json_build_object('entity','jobs','maxId',COALESCE((SELECT id FROM public.job {where} ORDER BY id DESC LIMIT 1),0)::text,'maxUserId',COALESCE((SELECT max(id) FROM public.galaxy_user),0)::text{properties})\n\\g bounds.json\n"
 
 
 def main():
