@@ -23,16 +23,20 @@ COLUMNS = {
 	'job_datasets': ['association_type', 'association_id', 'job_id', 'direction', 'role_raw', 'dataset_instance_type', 'dataset_instance_id', 'dataset_id', 'dataset_version', 'resolution_status'],
 	'dataset_features': ['dataset_instance_type', 'dataset_instance_id', 'dataset_id', 'requested_version', 'observed_version', 'version_status', 'extension', 'dbkey_values_json', 'dbkey_status', 'file_size', 'total_size', 'dataset_state', 'dataset_deleted', 'dataset_purged', 'metadata_encoding', 'metadata_status', 'source_update_time', 'job_time_correspondence'],
 	'dataset_numeric_features': ['dataset_instance_type', 'dataset_instance_id', 'requested_version', 'observed_version', 'version_status', 'feature_name', 'value_raw', 'unit', 'value_status'],
+	'storage': ['observation_time', 'known_bytes', 'included_dataset_count', 'unknown_size_count', 'fallback_size_count', 'scope_exception_count', 'definition_version'],
 }
 ENTITIES = {
 	'jobs': {'required': ['jobs'], 'optional': ['numeric_metrics', 'job_states', 'failure_evidence', 'job_datasets', 'dataset_features', 'dataset_numeric_features'], 'default': ['jobs', 'numeric_metrics'], 'table': 'job'},
 	'users': {'required': ['users'], 'optional': [], 'default': ['users'], 'table': 'galaxy_user'},
 	'job_activity': {'required': ['user_activity'], 'optional': [], 'default': ['user_activity'], 'table': 'job'},
+	'storage': {'required': ['storage'], 'optional': [], 'default': ['storage'], 'table': 'dataset'},
 }
 MESSAGE_TYPES = ['regex', 'exit_code', 'max_discovered_files', 'output_collection_security', 'output_discovery', 'stdio_read_error', 'unknown_datatype', 'runtime_environment_warning']
 ACTIVITY_CHUNK = 50000
 NUMERIC_METADATA = ['sequences', 'reads', 'data_lines', 'columns']
 JSON_COMPONENTS = ['failure_evidence', 'dataset_features', 'dataset_numeric_features']
+STORAGE_DEFINITION = 'dataset-storage-v1'
+STORAGE_STATES = ['new', 'upload', 'queued', 'running', 'ok', 'empty', 'error', 'paused', 'setting_metadata', 'failed_metadata']
 ALLOWLIST = [
 	['core', 'runtime_seconds'],
 	['core', 'galaxy_slots'],
@@ -193,6 +197,20 @@ def dataset_features_sql(where):
 		"job_time_correspondence FROM described ORDER BY dataset_instance_type,dataset_instance_id,requested_version NULLS FIRST")
 
 
+def storage_sql():
+	size = "COALESCE(d.total_size,d.file_size)"
+	states = ",".join(f"'{state}'" for state in STORAGE_STATES)
+	return f"""SELECT to_char(transaction_timestamp() AT TIME ZONE 'UTC',{TIMESTAMP}) AS observation_time,
+	CASE WHEN count(*)>0 AND count({size})=0 THEN NULL ELSE COALESCE(sum({size}),0) END::text AS known_bytes,
+	count(*) AS included_dataset_count,
+	count(*) FILTER (WHERE d.total_size IS NULL AND d.file_size IS NULL) AS unknown_size_count,
+	count(*) FILTER (WHERE d.total_size IS NULL AND d.file_size IS NOT NULL) AS fallback_size_count,
+	count(*) FILTER (WHERE d.state IS NULL OR d.state NOT IN ({states})) AS scope_exception_count,
+	'{STORAGE_DEFINITION}' AS definition_version
+	FROM dataset d
+	WHERE (d.purged=false OR d.purged IS NULL) AND COALESCE(d.external_filename,'')='' AND d.state IS DISTINCT FROM 'deferred' AND d.state IS DISTINCT FROM 'discarded'"""
+
+
 def dataset_numeric_features_sql(where):
 	names = ",".join(f"'{name}'" for name in NUMERIC_METADATA)
 	value = "doc->f.name"
@@ -264,6 +282,10 @@ def capability(directory):
 
 def component_selects(request, components):
 	entity = request["selection"]["entity"]
+	if entity == "storage":
+		if request["selection"] != {"entity": "storage", "mode": "observation"}:
+			raise ValueError("unsupported_selection")
+		return {"storage": storage_sql()}
 	if entity == "users":
 		where = selection_sql(request, "u")
 		return {"users": f"SELECT u.id AS user_id,to_char(u.create_time,{TIMESTAMP}) AS create_time,to_char(u.update_time,{TIMESTAMP}) AS update_time,u.deleted,u.purged,u.active FROM galaxy_user u WHERE {where} ORDER BY u.id"}

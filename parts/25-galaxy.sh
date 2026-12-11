@@ -696,6 +696,19 @@ galaxy_job-observation-capabilities() { ## : Display supported observation field
 					"schemaVersion": 1,
 					"status": "supported"
 				},
+				"storage": {
+					"columns": [
+						"observation_time",
+						"known_bytes",
+						"included_dataset_count",
+						"unknown_size_count",
+						"fallback_size_count",
+						"scope_exception_count",
+						"definition_version"
+					],
+					"schemaVersion": 1,
+					"status": "supported"
+				},
 				"user_activity": {
 					"columns": [
 						"user_id",
@@ -732,11 +745,14 @@ galaxy_job-observation-capabilities() { ## : Display supported observation field
 					"dataset_features",
 					"dataset_numeric_features"
 				],
+				"storage": [
+					"storage"
+				],
 				"users": [
 					"users"
 				]
 			},
-			"exporterBuild": "d4dedba34a2e86df8dd5d59e2fc441c9778857b992494015d4ece8673e3c739d",
+			"exporterBuild": "7d45fb95da4047cd969f22d4d1de0561624c2e2af8c63be044036b67cb7b0189",
 			"failureMessages": {
 				"fields": [
 					"type",
@@ -955,6 +971,21 @@ galaxy_export-job-observations() { ##? <low-job-ID|request-json> <high-job-ID|ou
 		hda,15,,3,not_recorded,reads,,count,invalid_value
 		hda,15,,3,not_recorded,sequences,-1,count,invalid_value
 		ldda,2,,,not_recorded,sequences,42,count,available
+
+
+		$ cat storage.json
+		{"selection":{"entity":"storage","mode":"observation"}}
+
+		$ gxadmin galaxy export-job-observations storage.json storage-out/
+
+		$ ls -l storage-out/
+		total 8
+		-rw-r--r-- 1 galaxy galaxy 3821 Dec 11 19:24 metadata.json
+		-rw-r--r-- 1 galaxy galaxy  197 Dec 11 19:24 storage.csv
+
+		$ cat storage-out/storage.csv
+		observation_time,known_bytes,included_dataset_count,unknown_size_count,fallback_size_count,scope_exception_count,definition_version
+		2026-12-11T19:24:34.826388Z,12595801,18,2,1,1,dataset-storage-v1
 	EOF
 	GXADMIN_EXPORT_VERSION=$(version) GXADMIN_OBSERVATION_PROGRAM="$job_observation_program" "$GXADMIN_PYTHON" -c "$job_observation_program" export "$@" || exit $?
 }
