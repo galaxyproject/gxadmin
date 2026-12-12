@@ -257,7 +257,7 @@ def psql(sql, directory, runtime):
 
 def preflight_sql():
 	return """SELECT json_build_object('postgresqlVersion',current_setting('server_version'),
-	'galaxyRelease',(SELECT galaxy_version FROM public.job WHERE galaxy_version IS NOT NULL AND galaxy_version ~ '^[0-9]+[.][0-9]+' ORDER BY id DESC LIMIT 1))
+	'galaxyRelease',(SELECT galaxy_version FROM public.job WHERE imported IS NOT TRUE AND galaxy_version IS NOT NULL AND galaxy_version ~ '^[0-9]+[.][0-9]+' ORDER BY id DESC LIMIT 1))
 	\\g source.json
 	"""
 
