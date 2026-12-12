@@ -7,6 +7,9 @@
 	- galaxy cleanup: --gdpr purges deleted users with purge_deleted_users_gdpr from @pauldg
 	- query tool-memory-efficiency, evaluates the memory efficiency of recent jobs from @natefoo
 	- Return query results in raw (unaligned, tuples-only) format with 'rawquery' from @natefoo
+	- The job observations queries return job state history, job failure evidence, users, and per-user daily activity from @afgane
+	- Add job dataset information to job observations queries from @afgane
+	- Add info about dataset properties to job observations queries from @afgane
 
 - Fixed:
 	- query monthly-cpu-stats and monthly-cpu-years: select runtime and slots from the core plugin
