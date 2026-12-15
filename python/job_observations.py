@@ -14,7 +14,7 @@ import tempfile
 
 FORMAT_VERSION = 1
 COLUMNS = {
-	'jobs': ['job_id', 'create_time', 'update_time', 'state_raw', 'tool_id_raw', 'tool_version', 'galaxy_version', 'destination_id', 'handler', 'runner_name', 'user_id', 'exit_code', 'copied_from_job_id', 'imported'],
+	'jobs': ['job_id', 'create_time', 'update_time', 'state_raw', 'tool_id_raw', 'tool_version', 'galaxy_version', 'destination_id', 'handler', 'runner_name', 'user_id', 'exit_code', 'copied_from_job_id', 'imported', 'dynamic_tool_id', 'dynamic_tool_format'],
 	'numeric_metrics': ['metric_id', 'job_id', 'plugin', 'metric_name', 'metric_value_raw'],
 	'job_states': ['state_history_id', 'job_id', 'create_time', 'state_raw'],
 	'failure_evidence': ['job_id', 'evidence_source', 'evidence_index', 'code_raw', 'exit_code', 'severity_raw', 'limit_value_raw', 'limit_unit_raw', 'enforcement_status', 'evidence_status'],
@@ -25,6 +25,7 @@ COLUMNS = {
 	'dataset_numeric_features': ['dataset_instance_type', 'dataset_instance_id', 'requested_version', 'observed_version', 'version_status', 'feature_name', 'value_raw', 'unit', 'value_status'],
 	'storage': ['observation_time', 'known_bytes', 'included_dataset_count', 'unknown_size_count', 'fallback_size_count', 'scope_exception_count', 'definition_version'],
 }
+SCHEMA_VERSIONS = {'jobs': 2}
 ENTITIES = {
 	'jobs': {'required': ['jobs'], 'optional': ['numeric_metrics', 'job_states', 'failure_evidence', 'job_datasets', 'dataset_features', 'dataset_numeric_features'], 'default': ['jobs', 'numeric_metrics'], 'table': 'job'},
 	'users': {'required': ['users'], 'optional': [], 'default': ['users'], 'table': 'galaxy_user'},
@@ -273,7 +274,7 @@ def capability(directory):
 	if not release or tuple(map(int, release.group(1, 2))) < (26, 1):
 		raise ValueError("unsupported_galaxy_release")
 	return {"formatVersion": FORMAT_VERSION, "galaxyRelease": source["galaxyRelease"], "postgresqlVersion": source["postgresqlVersion"],
-		"timestampInterpretation": "UTC", "components": {n: {"schemaVersion": 1, "columns": cols, "status": "unsupported" if n in JSON_COMPONENTS and postgresql_major(source) < 16 else "supported"} for n, cols in COLUMNS.items()},
+		"timestampInterpretation": "UTC", "components": {n: {"schemaVersion": SCHEMA_VERSIONS.get(n, 1), "columns": cols, "status": "unsupported" if n in JSON_COMPONENTS and postgresql_major(source) < 16 else "supported"} for n, cols in COLUMNS.items()},
 		"numericMetricAllowList": ALLOWLIST, "textMetrics": [], "runnerSourceColumn": "job.job_runner_name",
 		"entities": {name: entity["required"] + entity["optional"] for name, entity in ENTITIES.items()},
 		"failureMessages": {"types": MESSAGE_TYPES, "fields": ["type", "error_level", "exit_code"]},
@@ -294,9 +295,9 @@ def component_selects(request, components):
 		return {f"user_activity-{index}": f"SELECT j.user_id,to_char(j.create_time,'YYYY-MM-DD') AS activity_date,j.imported,count(*) AS job_count FROM job j WHERE j.id > {lo} AND j.id <= {hi} AND j.user_id IS NOT NULL GROUP BY 1,2,3"
 			for index, (lo, hi) in enumerate(activity_chunks(request))}
 	where = selection_sql(request)
-	fields = ["j.id AS job_id", f"to_char(j.create_time,{TIMESTAMP}) AS create_time", f"to_char(j.update_time,{TIMESTAMP}) AS update_time", "j.state AS state_raw", "j.tool_id AS tool_id_raw", "j.tool_version", "j.galaxy_version", "j.destination_id", "j.handler", "j.job_runner_name AS runner_name", "j.user_id", "j.exit_code", "j.copied_from_job_id", "j.imported"]
+	fields = ["j.id AS job_id", f"to_char(j.create_time,{TIMESTAMP}) AS create_time", f"to_char(j.update_time,{TIMESTAMP}) AS update_time", "j.state AS state_raw", "j.tool_id AS tool_id_raw", "j.tool_version", "j.galaxy_version", "j.destination_id", "j.handler", "j.job_runner_name AS runner_name", "j.user_id", "j.exit_code", "j.copied_from_job_id", "j.imported", "j.dynamic_tool_id", "dt.tool_format AS dynamic_tool_format"]
 	pairs = ",".join(f"('{p}','{n}')" for p, n in ALLOWLIST)
-	selects = {"jobs": "SELECT " + ",".join(fields) + " FROM job j WHERE " + where + " ORDER BY j.id",
+	selects = {"jobs": "SELECT " + ",".join(fields) + " FROM job j LEFT JOIN dynamic_tool dt ON dt.id=j.dynamic_tool_id WHERE " + where + " ORDER BY j.id",
 		"numeric_metrics": "SELECT m.id AS metric_id,m.job_id,m.plugin,m.metric_name,m.metric_value::text AS metric_value_raw FROM job_metric_numeric m JOIN job j ON j.id=m.job_id WHERE (" + where + ") AND (m.plugin,m.metric_name) IN (" + pairs + ") ORDER BY m.id",
 		"job_states": f"SELECT h.id AS state_history_id,h.job_id,to_char(h.create_time,{TIMESTAMP}) AS create_time,h.state AS state_raw FROM job_state_history h JOIN job j ON j.id=h.job_id WHERE (" + where + ") ORDER BY h.id",
 		"failure_evidence": failure_evidence_sql(where),
