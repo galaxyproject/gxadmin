@@ -680,9 +680,11 @@ galaxy_job-observation-capabilities() { ## : Display supported observation field
 						"user_id",
 						"exit_code",
 						"copied_from_job_id",
-						"imported"
+						"imported",
+						"dynamic_tool_id",
+						"dynamic_tool_format"
 					],
-					"schemaVersion": 1,
+					"schemaVersion": 2,
 					"status": "supported"
 				},
 				"numeric_metrics": {
@@ -752,7 +754,7 @@ galaxy_job-observation-capabilities() { ## : Display supported observation field
 					"users"
 				]
 			},
-			"exporterBuild": "7d45fb95da4047cd969f22d4d1de0561624c2e2af8c63be044036b67cb7b0189",
+			"exporterBuild": "2835985b4487369d50a1c619d6e3bd07f6e0390e5ce3a32f7f2085cd9bba64c1",
 			"failureMessages": {
 				"fields": [
 					"type",
@@ -986,6 +988,21 @@ galaxy_export-job-observations() { ##? <low-job-ID|request-json> <high-job-ID|ou
 		$ cat storage-out/storage.csv
 		observation_time,known_bytes,included_dataset_count,unknown_size_count,fallback_size_count,scope_exception_count,definition_version
 		2026-12-11T19:24:34.826388Z,12595801,18,2,1,1,dataset-storage-v1
+
+
+		$ gxadmin galaxy export-job-observations 615 625 /tmp/udt-check
+
+		$ ls -l /tmp/udt-check/
+		total 12
+		-rw-r--r-- 1 galaxy galaxy  590 Dec 15 15:26 jobs.csv
+		-rw-r--r-- 1 galaxy galaxy 3933 Dec 15 15:26 metadata.json
+		-rw-r--r-- 1 galaxy galaxy 1515 Dec 15 15:26 numeric_metrics.csv
+
+		$ cat /tmp/udt-check/jobs.csv
+		job_id,create_time,update_time,state_raw,tool_id_raw,tool_version,galaxy_version,destination_id,handler,runner_name,user_id,exit_code,copied_from_job_id,imported,dynamic_tool_id,dynamic_tool_format
+		616,2026-12-15T15:22:15.625143Z,2026-12-15T15:22:27.025394Z,ok,__DATA_FETCH__,0.1.0,26.2,local,job_handler_0,local,1,0,,f,,
+		617,2026-12-15T15:22:30.782868Z,2026-12-15T15:22:47.751360Z,ok,kui-udt-probe,0.1.0,26.2,k8s,job_handler_0,k8s,1,0,,f,2,GalaxyUserTool
+		618,2026-12-15T15:24:05.403168Z,2026-12-15T15:24:13.647115Z,ok,kui-udt-probe,0.1.0,26.2,k8s,job_handler_0,k8s,1,0,,f,2,GalaxyUserTool
 	EOF
 	GXADMIN_EXPORT_VERSION=$(version) GXADMIN_OBSERVATION_PROGRAM="$job_observation_program" "$GXADMIN_PYTHON" -c "$job_observation_program" export "$@" || exit $?
 }
